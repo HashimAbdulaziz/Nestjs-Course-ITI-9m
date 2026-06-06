@@ -1,26 +1,28 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Todo } from './interfaces/todo.interface';
+import { Todo } from './entities/todo.entity';
+import { InjectRepository } from '@nestjs/typeorm';
+
+import { Repository } from 'typeorm';
+import { CreateTodoDto } from './dto/create-todo.dto';
 
 @Injectable()
 export class TodoService {
-  private todos: Todo[] = [];
+  constructor(
+    @InjectRepository(Todo)
+    private readonly todoRepository: Repository<Todo>,
+  ) {}
 
-  createTodo(newTodo: Todo) {
-    const newId = this.todos.length > 0 ? Math.max(...this.todos.map((todo) => todo.id)) + 1 : 1;
-
-    newTodo.id = newId;
-
-    this.todos.push(newTodo);
-
-    return newTodo;
+  async createTodo(createTodoDto: CreateTodoDto): Promise<Todo> {
+    const newTodo = this.todoRepository.create(createTodoDto);
+    return await this.todoRepository.save(newTodo);
   }
 
-  getAllTodos(): Todo[] {
-    return this.todos;
+  async getAllTodos(): Promise<Todo[]> {
+    return await this.todoRepository.find();
   }
 
-  getTodoById(id: number): Todo {
-    const foundTodo = this.todos.find((todo) => todo.id === id);
+  async getTodoById(id: number): Promise<Todo> {
+    const foundTodo = await this.todoRepository.findOne({ where: { id } });
 
     if (!foundTodo) {
       throw new NotFoundException(`Todo with ID ${id} not found`);
@@ -29,8 +31,8 @@ export class TodoService {
     return foundTodo;
   }
 
-  updateTodo(id: number, updatedTodo: Partial<Todo>) {
-    const foundTodo = this.todos.find((todo) => todo.id === id);
+  async updateTodo(id: number, updatedTodo: Partial<Todo>) {
+    const foundTodo = await this.getTodoById(id);
 
     if (!foundTodo) {
       throw new NotFoundException(`Todo with ID ${id} not found`);
@@ -41,9 +43,11 @@ export class TodoService {
     return foundTodo;
   }
 
-  deleteTodo(id: number): Todo[] {
-    this.todos = this.todos.filter((todo) => todo.id !== id);
+  async deleteTodo(id: number): Promise<void> {
+    const isIdExist = await this.todoRepository.delete(id);
 
-    return this.todos;
+    if (isIdExist.affected === 0) {
+      throw new NotFoundException(`Todo with ID ${id} not found`);
+    }
   }
 }
